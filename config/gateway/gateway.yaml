@@ -212,6 +212,8 @@ spec:
       value:
         "@type": "type.googleapis.com/envoy.config.route.v3.FilterConfig"
         "config": {}
+  # 往Envoy xDS的Cluster中添加original_destination_cluster.
+  # 确保Envoy不按固定后端列表做负载均衡，而是直接读取HTTP请求头 target-pod 指定的IP:Port, 点对点把流量转给AIBrix路由插件选出来的具体Pod
   - type: "type.googleapis.com/envoy.config.cluster.v3.Cluster"
     name: "envoy-patch-policy-override2"
     operation:

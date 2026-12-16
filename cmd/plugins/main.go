@@ -260,6 +260,7 @@ func runGateway() {
 	}
 
 	// Validate standalone mode flags
+	// standalone模式让gateway-plugins脱离k8s运行，主要用于本地开发调试路由算法、快速验证OpenAI兼容请求和P/D分离链路
 	if standalone && endpointsConfig == "" {
 		klog.Fatal("--endpoints-config is required when running in standalone mode")
 	}
@@ -286,9 +287,15 @@ func runGateway() {
 	stopFn := func() { stopOnce.Do(func() { close(stopCh) }) }
 	defer stopFn()
 
+	// k8s连接配置。
+	// 来源：优先加载--kubeconfig指定的文件，为空时自动使用集群内的ServiceAccount（rest.InClusterConfig()）,并套用--kube-api-qps/--kube-api-burst限流参数
+	// 作用：用来创建后面的k8sClient、gatewayK8sClient和discoveryProvider，分别用于访问k8s核心API、访问gateway API和发现模型适配器/模型声明的Pod绑定
 	var config *rest.Config
+	// k8s核心资源客户端。标准client-go客户但，用于读写Pod、Node等k8s内置核心资源。
 	var k8sClient kubernetes.Interface
+	// Gateway API CRD 客户端，sigs.k8s.io/gateway-api/pkg/client/clientset/versioned的clientset, 专门用来查询HTTPRoute、Gateway等Gateway API自定义资源。
 	var gatewayK8sClient versioned.Interface
+	// 后端服务发现抽象：统一屏蔽“k8s集群动态发现”与“本地静态配置”差异的接口，负责把模型和后端实例推送给cache层，供路由算法使用
 	var discoveryProvider discovery.Provider
 
 	if standalone {
@@ -323,6 +330,7 @@ func runGateway() {
 		}
 		discoveryProvider = modelDiscovery.kubernetesProvider(config)
 	}
+	// 开启模型列表一致性校验（--model-list-discovery-max-age > 0）时，解决启动同步窗口期的问题
 	modelListGate, err := startEarlyModelListGate(modelDiscovery.maxAge > 0, httpAddr)
 	if err != nil {
 		klog.Fatalf("Failed to start model-list HTTP server: %v", err)
